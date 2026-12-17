@@ -18,11 +18,15 @@ Vect_Sp <- Species$Vect_Sp
 
 raster_list <- list() # Save class projection of all species
 
+
 for (i in 1:7) {
   Sp <- Vect_Sp[[i]] # Get the current species name.
   
   # Read class projections
-  Class_projection <- rast(paste0("output/Suitability/", Sp, "_class_ens_mod.tif"))
+  Class_projection <- rast(paste0("output/Suitability/", Sp, 
+                                  # "_Class_native.tif"
+                                  "_class_ens_mod.tif"
+                                  ))
   
   raster_list[[Sp]] <- Class_projection
 }
@@ -85,28 +89,32 @@ raster_df$`Hermetia illucens` <- 1 # Unique value for a unique color (plot)
 
 # Map
 plot_farms <- ggplot() +
-  geom_tile(data = raster_df, aes(x = x, y = y, fill = as.factor(`Hermetia illucens`))) +
+  geom_tile(data = raster_df, aes(x = x, y = y, fill = as.factor('Hermetia illucens'))) +
   scale_fill_manual(values = "lightgrey") +  # Set fill color to light grey
-  coord_equal() +  # Keep proportions
-  theme_minimal() +
-  labs(title = "Insect farm location")  +
   geom_point(data = SuitCategory,
-             aes(x = x, y = y, color = Risk, shape = Category),
+             aes(x = x, y = y, color = as.factor(Risk), shape = Category),
              size = 3) +
-  scale_color_manual(name = "Risk",
-                     values = c("0" = "#F5E8C2", "0.5" = "#F19134", "1" = "darkred")) +
+  scale_color_manual(name = "Risk", values = c(
+               "1"   = "darkred",
+               "0.5" = "#F19134",
+               "0"   = "#F5E8C2",
+               "2.5" = alpha("darkred", 0.5),
+               "2"   = alpha("#F19134", 0.5),
+               "1.5" = alpha("#F5E8C2", 0.5)))  +
+  labs(title = "Insect farm location")  +
   scale_shape_manual(name = "Farm Category",
                      values = c("Orthoptera" = 16, "Coleoptera" = 17, "Diptera" = 18, "Multiple\r\n" = 15)) +
+  coord_equal() +
+  theme_minimal() +
   theme(
     plot.title = element_text(size = 18, face = "bold"),
     axis.title = element_blank(),
     axis.text = element_text(color = "gray50"),
     legend.position = "none")
 
-
 # Save the plot
 ggsave(
-  paste0("figures/Farmlocation_V4.jpeg",sep=""),
+  paste0("figures/Farmlocation_V4_Native.jpeg",sep=""),
   plot_farms,
   dpi = 500,
   bg = NULL,
@@ -139,22 +147,25 @@ SuitOrder <- SuitOrder[complete.cases(SuitOrder),]
 
 ## 4.1 Diptera species formatting 
 
-Diptera_farms <- SuitCategory %>%
-  filter(Category == "Diptera") %>%
-  select('Hermetia illucens', 'Musca domestica') %>%
-  mutate(Diptera_Risk = pmax(`Hermetia illucens`, `Musca domestica`))
+Diptera_farms <- SuitOrder %>%
+  dplyr::filter(Order == "Diptera") %>%
+  dplyr::select(`Hermetia illucens`, `Musca domestica`) %>%
+  dplyr::mutate(Diptera_Risk = pmax(`Hermetia illucens`, `Musca domestica`))
 
 final_Dipt <- Diptera_farms %>%
-  group_by(Diptera_Risk) %>%
-  reframe(Order = "Diptera",
-          FarmNumber = n(),
-          Risk_Level = case_when(
-            Diptera_Risk == 0.0 ~ "Low",
-            Diptera_Risk == 0.5 ~ "Intermediate",
-            Diptera_Risk == 1.0 ~ "High"
-          )) %>%
-  select(Order, FarmNumber, Risk_Level) %>%
-  distinct()
+  dplyr::count(Diptera_Risk, name = "FarmNumber") %>%
+  dplyr::mutate(
+    Order = "Diptera",
+    Risk_Level = dplyr::case_when(
+      Diptera_Risk == 0   ~ "Low",
+      Diptera_Risk == 0.5 ~ "Intermediate",
+      Diptera_Risk == 1   ~ "High",
+      Diptera_Risk == 1.5 ~ "Low_Nat",
+      Diptera_Risk == 2 ~ "Intermediate_Nat",
+      Diptera_Risk == 2.5 ~ "High_Nat"
+    )
+  ) %>%
+  dplyr::select(Order, FarmNumber, Risk_Level)
 
 ## 4.2 Coleoptera species formatting 
 
@@ -164,16 +175,19 @@ Coleoptera_farms <- SuitOrder %>%
   mutate(Coleoptera_Risk = pmax(`Tenebrio molitor`, `Alphitobius diaperinus`))
 
 final_Col <- Coleoptera_farms %>%
-  group_by(Coleoptera_Risk) %>%
-  reframe(Order = "Coleoptera",
-          FarmNumber = n(),
-          Risk_Level = case_when(
-            Coleoptera_Risk == 0.0 ~ "Low",
-            Coleoptera_Risk == 0.5 ~ "Intermediate",
-            Coleoptera_Risk == 1.0 ~ "High"
-          )) %>%
-  select(Order, FarmNumber, Risk_Level) %>%
-  distinct()
+  dplyr::count(Coleoptera_Risk, name = "FarmNumber") %>%
+  dplyr::mutate(
+    Order = "Coleoptera",
+    Risk_Level = dplyr::case_when(
+      Coleoptera_Risk == 0   ~ "Low",
+      Coleoptera_Risk == 0.5 ~ "Intermediate",
+      Coleoptera_Risk == 1   ~ "High",
+      Coleoptera_Risk == 1.5 ~ "Low_Nat",
+      Coleoptera_Risk == 2 ~ "Intermediate_Nat",
+      Coleoptera_Risk == 2.5 ~ "High_Nat"
+    )
+  ) %>%
+  dplyr::select(Order, FarmNumber, Risk_Level)
 
 ## 4.3 Orthoptera species formatting 
 
@@ -183,16 +197,18 @@ Orthoptera_farms <- SuitOrder %>%
   mutate(Orthoptera_Risk = pmax(`Gryllodes sigillatus`, `Acheta domesticus`, `Locusta migratoria`))
 
 final_Orth <- Orthoptera_farms %>%
-  group_by(Orthoptera_Risk) %>%
-  reframe(Order = "Orthoptera",
-          FarmNumber = n(),
-          Risk_Level = case_when(
+  dplyr::count(Orthoptera_Risk, name = "FarmNumber") %>%
+  dplyr::mutate(
+    Order = "Orthoptera",
+    Risk_Level = dplyr::case_when(
             Orthoptera_Risk == 0.0 ~ "Low",
             Orthoptera_Risk == 0.5 ~ "Intermediate",
-            Orthoptera_Risk == 1.0 ~ "High"
+            Orthoptera_Risk == 1.0 ~ "High",
+            Orthoptera_Risk == 1.5 ~ "Low_Nat",
+            Orthoptera_Risk == 2 ~ "Intermediate_Nat",
+            Orthoptera_Risk == 2.5 ~ "High_Nat"
           )) %>%
-  select(Order, FarmNumber, Risk_Level) %>%
-  distinct()
+  dplyr::select(Order, FarmNumber, Risk_Level)
 
 ## 4.4 Histogram visualization
 
@@ -205,15 +221,19 @@ Farmsrisk_final <- Farmsrisk_final %>%
   group_by(Order) %>%
   mutate(Percentage = (FarmNumber / sum(FarmNumber)) * 100)
 
+write.xlsx(Farmsrisk_final, "output/Farmsatrisk.xlsx")
+
 
 histfarm <- ggplot(Farmsrisk_final, aes(x = Order, y = Percentage, fill = Risk_Level)) +
-  geom_bar(stat = "identity") +
+  geom_bar(stat = "identity", position = position_stack(reverse = TRUE),
+           colour = "black", linewidth = 0.2) +
+  scale_alpha_manual(values = c("FALSE" = 1, "TRUE" = 0.6), guide = "none") +
   theme_minimal() +
   coord_flip()+
-  scale_fill_manual(
-    name = "Risk",
-    values = c("Low" = "#F5E8C2", "Intermediate" = "#F19134", "High" = "darkred")
-  ) +
+  scale_fill_manual(name = "Risk", values = c(
+    "High" = "darkred", "Intermediate" = "#F19134", "Low" = "#F5E8C2",
+    "High_Nat" = alpha("darkred", 0.5), "Intermediate_Nat" = alpha("#F19134", 0.5),
+    "Low_Nat" = alpha("#F5E8C2", 0.5))) +
   theme(axis.text.x = element_text(hjust = 1, , size = 20),  # Adjust size for x-axis text
         axis.text.y = element_text(size = 20),                       # Adjust size for y-axis text
         axis.title = element_text(size = 14),                         # Adjust size for axis titles
@@ -226,7 +246,7 @@ histfarm <- ggplot(Farmsrisk_final, aes(x = Order, y = Percentage, fill = Risk_L
   )
 
 ggsave(
-  paste0("figures/Farmrisk_V2.jpeg",sep=""),
+  paste0("figures/Farmrisk_V2_Native.jpeg",sep=""),
   histfarm,
   dpi = 500,
   bg = NULL,
